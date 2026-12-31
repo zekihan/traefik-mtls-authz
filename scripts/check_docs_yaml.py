@@ -35,7 +35,28 @@ POLICY_KEYS = {
     "forwardFingerprintHeader",
     "forwardNotAfterHeader",
 }
-FENCE = re.compile(r"^```yaml[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def yaml_blocks(text):
+    """Consume whole fences so quoted Markdown examples do not become policy inputs."""
+    lines = enumerate(text.splitlines(keepends=True), 1)
+    for number, line in lines:
+        opening = FENCE.match(line)
+        if not opening:
+            continue
+        marker, info = opening.groups()
+        words = info.split(maxsplit=1)
+        is_yaml = words and words[0].lower() in ("yaml", "yml")
+        body = []
+        for _, content in lines:
+            closing = FENCE.match(content)
+            if closing and closing[1].startswith(marker) and not closing[2].strip():
+                break
+            if is_yaml:
+                body.append(content)
+        if is_yaml:
+            yield number, "".join(body)
 
 
 def find_plugin_blocks(node):
@@ -226,12 +247,11 @@ def check_file(path):
         if not isinstance(block, dict) or set(block) != {"policyJSON"}:
             return 1, [f"{path}:testData must contain exactly one key 'policyJSON'"]
         return 1, check_policy(block, f"{path}:testData")
-    for match in FENCE.finditer(text):
+    for line, body in yaml_blocks(text):
         blocks += 1
-        line = text.count("\n", 0, match.start()) + 1
         where = f"{path}:{line}"
         try:
-            documents = list(yaml.safe_load_all(match.group(1)))
+            documents = list(yaml.safe_load_all(body))
         except (yaml.YAMLError, ValueError) as exc:
             errors.append(f"{where}: YAML parse error: {exc}")
             continue

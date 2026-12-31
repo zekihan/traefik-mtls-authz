@@ -54,6 +54,30 @@ class DocumentInputTest(unittest.TestCase):
                 self.assertEqual(count, 1)
                 self.assertIn("YAML parse error", "\n".join(errors))
 
+    def test_checks_yaml_fences_with_source_lines(self):
+        for opening, closing in (
+            ("```yml", "```"),
+            ("~~~yaml", "~~~"),
+            ("  ```yaml", "  ```"),
+            ("```` YAML", "`````"),
+            ("```yaml", ""),
+        ):
+            with self.subTest(opening=opening):
+                self.example.write_text(
+                    f"Example\n\n{opening}\nplugin:\n  traefik-mtls-authz:\n    policyJSON: '{{}}'\n{closing}\n",
+                    encoding="utf-8",
+                )
+                count, errors = check_file(str(self.example))
+                self.assertEqual(count, 1)
+                self.assertIn(f"{self.example}:3: schemaVersion", "\n".join(errors))
+
+    def test_ignores_yaml_quoted_in_another_fence(self):
+        self.example.write_text(
+            "````markdown\n```yaml\nexample: [\n```\n````\n\n```yaml\nexample: valid\n```\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(check_file(str(self.example)), (1, []))
+
     def test_reports_non_string_yaml_keys(self):
         for policy, message in (
             ({1: True, "typo": True}, "unknown policy keys"),
