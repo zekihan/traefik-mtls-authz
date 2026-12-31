@@ -1,9 +1,9 @@
 # Real Traefik acceptance tests
 
-Run `make test/integration` on Linux with Docker Engine and Compose v2. This runs
-Traefik v3.7.19 pinned by digest, with the repository mounted as a local Yaegi plugin
-and a file-provider configuration. The backend is an in-process Go HTTP server;
-Compose uses host networking to reach it. All entrypoints bind loopback on ephemeral
+Run `make test/integration` on Linux with Docker Engine and Compose v2. The suite runs
+the [Traefik image pinned by digest](compose.yaml) with the repository mounted as
+a local Yaegi plugin and a file-provider configuration. Compose uses host networking
+to reach the in-process Go HTTP server. All entrypoints bind loopback on ephemeral
 ports. No Docker socket is mounted into Traefik.
 
 Each fixture generates a root, intermediate, server and client certificates with
@@ -56,10 +56,10 @@ constraint identity keys are rejected, and invalid identities leave the log fiel
 CI's `make tidy` and `make lint` also format/vet the integration-tagged Go file.
 
 The suite does not publish a release or deploy to Kubernetes. Actual deployment
-route coverage and consistency checks belong in the argocd repository. The catalog
-testData is also loaded in real Traefik; `make check/docs` checks metadata/example
-shape. Live catalog discovery follows tagging
-and is outside the local runtime fixture.
+route coverage and consistency checks belong in the argocd repository. The suite
+loads the catalog `testData` in real Traefik. The offline `make check/docs` target
+checks the catalog metadata and example policy fields. Live catalog discovery
+follows tagging and is outside the local runtime fixture.
 
 Native-object policies are tested directly in Go and rejected through the file
 provider. Successful native-object loading via Kubernetes CRDs is not tested;

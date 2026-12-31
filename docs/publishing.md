@@ -1,7 +1,8 @@
 # Publishing
 
-Ordinary pull requests run native checks and builds. Container smoke checks and
-release cross-compilation run only before publication, on the captured source commit.
+Ordinary pull requests run [the native and documentation checks](../.github/workflows/pr.yaml).
+The [publish workflow](../.github/workflows/release.yaml) also runs the Traefik
+integration suite on the tagged source commit before publication.
 
 Stable releases start from an existing signed `vX.Y.Z` tag whose commit belongs to
 main and whose version matches `VERSION`. Prepare the version locally, update any

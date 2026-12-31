@@ -2,7 +2,9 @@
 
 Status: implemented for v0.1.1 (2026-10-30), with local real-Traefik acceptance tests; v0.2.0 adds the optional `forwardFingerprintHeader` and `forwardNotAfterHeader`.
 v0.1.0 remains the historical deny-all skeleton; no production deployment is implied.
-Acceptance tests run Traefik v3.7.19, pinned by digest in `testing/compose.yaml`. `go.mod` selects Go 1.27.4. The plugin uses the Go standard library only and no generics. Section 2 cites Traefik v3.7.14 and yaegi v0.16.1 unless a row says otherwise.
+The [Compose fixture](../testing/compose.yaml) pins the acceptance test image by digest.
+[go.mod](../go.mod) specifies the Go version. The plugin uses the Go standard library only and no generics.
+Section 2 cites Traefik v3.7.14 and yaegi v0.16.1 unless a row says otherwise.
 Deployment, GitOps policy distribution, PKI, DNS and migration details live in the argocd repository.
 
 ## 1. Boundaries
@@ -278,9 +280,9 @@ spec:
         }
 ```
 
-Every fenced YAML block in this file and in `README.md` is parsed by `scripts/check_docs_yaml.py`
-(`make check/docs`, also run in CI), which additionally checks the shape of `traefik-mtls-authz` policy blocks
-and the catalog testData, including JSON-envelope syntax.
+`make check/docs` runs `scripts/check_docs_yaml.py` locally and in CI. It parses the fenced YAML
+examples in this file and in `README.md`, checks policy fields and constraints, and requires
+the catalog `testData` to contain a single `policyJSON` string.
 
 ## 6. Logging
 
@@ -346,7 +348,7 @@ beside `policy`, a list-valued or string-valued or null `policy`, unknown nested
 next handler still sees `http.Hijacker` and `http.Flusher` on the ResponseWriter; concurrent requests against
 one handler.
 
-Real-Traefik integration (docker compose modeled on `traefik-real-ip/testing`, `traefik:v3.7.19` by digest,
+Real-Traefik integration ([Compose fixture](../testing/compose.yaml) modeled on `traefik-real-ip/testing`,
 `core.strictTLSOptions=true` as in the deployment contract, source mounted at
 `/plugins-local/src/github.com/zekihan/traefik-mtls-authz`, file provider, test CA, intermediate and leaves
 generated per run, never checked in). Routers are plain `Host()` rules unless stated; priorities are explicit.
