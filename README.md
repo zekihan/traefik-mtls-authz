@@ -17,9 +17,9 @@ There are no runtime dependencies outside the Go standard library.
 The v0.1.1 implementation replaces the v0.1.0 deny-all skeleton. It includes strict
 configuration validation, fingerprint blocking, disabled identities, exact
 method/path constraints, identity-header stripping and optional forwarding.
-The Docker Compose suite verifies real Traefik v3.7.19 / Yaegi loading, HTTP/1.1
-and HTTP/2 on both TLS versions, session resumption, PROXY v2, routing failures,
-and stream behavior.
+The Docker Compose suite uses the [pinned Traefik image](testing/compose.yaml)
+to test Yaegi plugin loading, HTTP/1.1 and HTTP/2 on both TLS versions, session
+resumption, PROXY v2, routing failures, and stream behavior.
 These are local fixture tests; deployment and GitOps integration belong in the
 argocd repository. No production routes have been changed by this implementation.
 
@@ -196,8 +196,9 @@ See [GitHub Releases](https://github.com/zekihan/traefik-mtls-authz/releases) fo
 The release workflow requires unit, documentation and real-Traefik checks before
 publishing a source release. The public repository needs the `traefik-plugin`
 topic for catalog discovery. After catalog indexing, download the exact catalog
-archive and append its SHA-256 to the release notes with
-`scripts/catalog_hash.sh v0.2.0`. Operators pin that hash with the version.
+archive by running `scripts/catalog_hash.sh "v$(cat VERSION)"` from the tagged
+checkout. Append the printed SHA-256 to the release notes. Operators pin that
+hash with the version.
 Never substitute the hash of GitHub's source zip for the catalog archive hash.
 
 ## License

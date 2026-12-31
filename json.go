@@ -64,9 +64,6 @@ func validSurrogateEscapes(data []byte) bool {
 }
 
 func jsonObject(d *json.Decoder, depth int) error {
-	if depth > 32 {
-		return fmt.Errorf("policy nesting exceeds 32 levels")
-	}
 	seen := make(map[string]bool)
 	for d.More() {
 		token, err := d.Token()
@@ -96,9 +93,6 @@ func jsonObject(d *json.Decoder, depth int) error {
 }
 
 func jsonValue(d *json.Decoder, depth int) error {
-	if depth > 32 {
-		return fmt.Errorf("policy nesting exceeds 32 levels")
-	}
 	token, err := d.Token()
 	if err != nil {
 		return err
@@ -106,6 +100,10 @@ func jsonValue(d *json.Decoder, depth int) error {
 	delim, ok := token.(json.Delim)
 	if !ok {
 		return nil
+	}
+	// depth counts enclosing containers. Opening another adds a level even if it is empty.
+	if depth >= 32 {
+		return fmt.Errorf("policy nesting exceeds 32 levels")
 	}
 	switch delim {
 	case json.Delim('{'):

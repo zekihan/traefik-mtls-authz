@@ -48,15 +48,17 @@ func TestPolicyJSONUnicode(t *testing.T) {
 }
 
 func TestPolicyJSONNestingBound(t *testing.T) {
-	for _, kind := range []string{"object", "array"} {
+	for _, tc := range []struct {
+		name, open, inner, close string
+	}{
+		{"object", `{"a":`, `{"a":1}`, "}"},
+		{"empty-object", `{"a":`, "{}", "}"},
+		{"array", "[", "[1]", "]"},
+		{"empty-array", "[", "[]", "]"},
+	} {
 		for _, depth := range []int{31, 32} {
-			t.Run(fmt.Sprintf("%s/%d", kind, depth), func(t *testing.T) {
-				var nested string
-				if kind == "object" {
-					nested = strings.Repeat(`{"a":`, depth) + `1` + strings.Repeat(`}`, depth)
-				} else {
-					nested = strings.Repeat(`[`, depth) + `1` + strings.Repeat(`]`, depth)
-				}
+			t.Run(fmt.Sprintf("%s/%d", tc.name, depth), func(t *testing.T) {
+				nested := strings.Repeat(tc.open, depth-1) + tc.inner + strings.Repeat(tc.close, depth-1)
 				err := validateJSON([]byte(`{"a":` + nested + `}`))
 				if depth == 31 && err != nil {
 					t.Fatal(err)
