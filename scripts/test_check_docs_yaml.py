@@ -89,6 +89,44 @@ class PluginBlockDiscoveryTest(unittest.TestCase):
         self.assertEqual(list(find_plugin_blocks(document)), [block])
 
 
+class PolicyValidationTest(unittest.TestCase):
+    def setUp(self):
+        self.policy = {
+            "schemaVersion": 1,
+            "app": "test",
+            "identityPrefix": "urn:noqer:mtls:clients:",
+            "trustedIssuers": [FINGERPRINT],
+        }
+
+    def test_rejects_invalid_policy_fields(self):
+        prefix = self.policy["identityPrefix"]
+        identity = prefix + "example"
+        for key, value in (
+            ("policyRevision", None),
+            ("policyRevision", 3),
+            ("trustedIssuers", [FINGERPRINT, FINGERPRINT]),
+            ("identities", [identity, identity]),
+            ("identities", [prefix + "Example"]),
+            ("identities", [prefix]),
+            ("disabledIdentities", [identity, identity]),
+            ("disabledIdentities", [prefix + "a" * 128]),
+            ("forwardIdentityHeader", "X-Mtls-İd"),
+        ):
+            with self.subTest(key=key, value=value):
+                policy = {**self.policy, key: value}
+                for block in ({"policy": policy}, {"policyJSON": json.dumps(policy)}):
+                    self.assertIn(key, "\n".join(check_policy(block, "fixture")))
+
+    def test_policy_json_unicode(self):
+        for revision in ("\ud800", "\udfff"):
+            self.policy["policyRevision"] = revision
+            errors = check_policy({"policyJSON": json.dumps(self.policy)}, "fixture")
+            self.assertIn("policyJSON", "\n".join(errors))
+        for revision in ("\U0001f600", "\ufffd", r"\ud800"):
+            self.policy["policyRevision"] = revision
+            self.assertEqual(check_policy({"policyJSON": json.dumps(self.policy)}, "fixture"), [])
+
+
 class FingerprintValidationTest(unittest.TestCase):
     def setUp(self):
         self.policy = {
@@ -124,6 +162,19 @@ class FingerprintValidationTest(unittest.TestCase):
             with self.subTest(value=value):
                 self.policy["blockedFingerprints"] = value
                 self.assertRegex("\n".join(self.errors()), "blockedFingerprints must be a list")
+
+    def test_checks_block_metadata(self):
+        for fields in ({"note": None}, {"expires": 1}, {"expires": "2026-02-30"}, {"expiry": "2026-02-01"}):
+            with self.subTest(fields=fields):
+                self.policy["blockedFingerprints"] = [{"fingerprint": FINGERPRINT, **fields}]
+                self.assertIn("blockedFingerprints", "\n".join(self.errors()))
+        for expires in ("", "2028-02-29"):
+            self.policy["blockedFingerprints"] = [{"fingerprint": FINGERPRINT, "note": "test", "expires": expires}]
+            self.assertEqual(self.errors(), [])
+
+    def test_rejects_duplicate_blocks_with_different_notes(self):
+        self.policy["blockedFingerprints"].append({"fingerprint": FINGERPRINT, "note": "duplicate"})
+        self.assertIn("blockedFingerprints", "\n".join(self.errors()))
 
 
 class ForwardHeaderValidationTest(unittest.TestCase):
@@ -171,7 +222,30 @@ class ConstraintValidationTest(unittest.TestCase):
         return check_policy({"policyJSON": json.dumps(self.policy)}, "fixture")
 
     def test_accepts_valid_constraint_lists(self):
+        self.rule["paths"] = ["/", "/.well-known/status.json", "/a/b;v=1", "/report[1]"]
         self.assertEqual(self.errors(), [])
+
+    def test_rejects_unknown_constraint_fields(self):
+        self.rule["path"] = "/upload"
+        self.assertIn("path", "\n".join(self.errors()))
+
+    def test_rejects_unsupported_or_duplicate_constraints(self):
+        for field, values in (
+            ("methods", ["GET", "CONNECT"]),
+            ("methods", ["post"]),
+            ("methods", ["POST", "POST"]),
+            ("paths", ["/upload", "/upload"]),
+            ("paths", ["relative"]),
+            ("paths", ["/trailing/"]),
+            ("paths", ["/with space"]),
+            ("paths", ["/a/./b"]),
+            ("paths", ["/a/;v=1/b"]),
+        ):
+            with self.subTest(field=field, values=values):
+                previous = self.rule[field]
+                self.rule[field] = values
+                self.assertIn(field, "\n".join(self.errors()))
+                self.rule[field] = previous
 
     def test_rejects_invalid_constraint_lists(self):
         for field in ("methods", "paths"):
