@@ -70,9 +70,11 @@ def check_policy(block, where):
     if not isinstance(block, dict) or set(block) not in ({"policy"}, {"policyJSON"}):
         return [f"{where}: plugin block must contain exactly one key 'policy' or 'policyJSON'"]
     if "policyJSON" in block:
+        if not isinstance(block["policyJSON"], str):
+            return [f"{where}: policyJSON must be a string"]
         try:
             policy = json.loads(block["policyJSON"], object_pairs_hook=unique_json_object)
-        except (ValueError, TypeError) as exc:
+        except ValueError as exc:
             return [f"{where}: invalid policyJSON: {exc}"]
     else:
         policy = block["policy"]
@@ -80,7 +82,7 @@ def check_policy(block, where):
         return [f"{where}: policy must be a mapping, got {type(policy).__name__}"]
     unknown = set(policy) - POLICY_KEYS
     if unknown:
-        errors.append(f"{where}: unknown policy keys {sorted(unknown)}")
+        errors.append(f"{where}: unknown policy keys {sorted(unknown, key=repr)}")
     version = policy.get("schemaVersion")
     if type(version) is not int or version != 1:  # bool is an int subclass; True == 1 must fail
         errors.append(f"{where}: schemaVersion must be the integer 1")
@@ -103,7 +105,7 @@ def check_policy(block, where):
             enrolled = policy.get("identities", [])
             if isinstance(enrolled, list) and identity not in enrolled:
                 errors.append(f"{where}: constraint key {identity!r} must be enrolled")
-            if not identity.startswith(prefix):
+            if not isinstance(identity, str) or not identity.startswith(prefix):
                 errors.append(f"{where}: constraint key {identity!r} is outside the identityPrefix")
             if not isinstance(rule, dict):
                 errors.append(f"{where}: constraint {identity!r} must be a mapping")
@@ -137,22 +139,31 @@ def check_policy(block, where):
 
 
 def check_file(path):
-    text = open(path, encoding="utf-8").read()
+    try:
+        with open(path, encoding="utf-8") as source:
+            text = source.read()
+    except (OSError, UnicodeError) as exc:
+        return 0, [f"{path}: cannot read file: {exc}"]
     errors = []
     blocks = 0
     if path.endswith(".traefik.yml"):
         try:
             metadata = yaml.safe_load(text)
-            return 1, check_policy(metadata.get("testData"), f"{path}:testData")
-        except yaml.YAMLError as exc:
+        except (yaml.YAMLError, ValueError) as exc:
             return 1, [f"{path}: YAML parse error: {exc}"]
+        if not isinstance(metadata, dict):
+            return 1, [f"{path}: catalog metadata must be a mapping"]
+        block = metadata.get("testData")
+        if not isinstance(block, dict) or set(block) != {"policyJSON"}:
+            return 1, [f"{path}:testData must contain exactly one key 'policyJSON'"]
+        return 1, check_policy(block, f"{path}:testData")
     for match in FENCE.finditer(text):
         blocks += 1
         line = text.count("\n", 0, match.start()) + 1
         where = f"{path}:{line}"
         try:
             documents = list(yaml.safe_load_all(match.group(1)))
-        except yaml.YAMLError as exc:
+        except (yaml.YAMLError, ValueError) as exc:
             errors.append(f"{where}: YAML parse error: {exc}")
             continue
         for document in documents:
